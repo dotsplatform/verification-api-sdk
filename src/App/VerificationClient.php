@@ -7,7 +7,11 @@
 
 namespace Dotsplatform\Verification;
 
+use Dotsplatform\Verification\DTO\CodesCountsDTO;
+use Dotsplatform\Verification\DTO\CodesCountsFiltersDTO;
 use Dotsplatform\Verification\DTO\CodesDTO;
+use Dotsplatform\Verification\DTO\SmsBreakerOverridesDTO;
+use Dotsplatform\Verification\DTO\SmsBreakerStateDTO;
 use Dotsplatform\Verification\DTO\CodesFiltersDTO;
 use Dotsplatform\Verification\DTO\StartVerificationResponseDTO;
 use Dotsplatform\Verification\DTO\UserDTO;
@@ -33,6 +37,10 @@ class VerificationClient extends HttpClient
 
     private const GET_VERIFICATION_CODES_TEMPLATE = '/api/accounts/%s/verification/codes';
     private const DELETE_USER_URL_TEMPLATE = '/api/accounts/%s/users/%s';
+    private const CODES_COUNTS_URL_TEMPLATE = '/api/accounts/%s/verification/codes/daily-counts';
+    private const SMS_BREAKER_URL_TEMPLATE = '/api/accounts/%s/sms-breaker';
+    private const SMS_BREAKER_RESET_URL_TEMPLATE = '/api/accounts/%s/sms-breaker/reset';
+    private const SMS_BREAKER_SETTINGS_URL_TEMPLATE = '/api/accounts/%s/sms-breaker/settings';
 
     private const TOO_MANY_ATTEMPTS_STATUS_CODE = 429;
     private const BAD_REQUEST_STATUS_CODE = 400;
@@ -177,6 +185,62 @@ class VerificationClient extends HttpClient
         return CodesDTO::fromArray($this->get($url, [
             'json' => $dto->toArray(),
         ]) ?? []);
+    }
+
+    /**
+     * Verification codes counted per day or per hour, optionally split by type and status.
+     *
+     * @throws GuzzleException
+     */
+    public function getCodesCounts(string $accountId, CodesCountsFiltersDTO $dto): CodesCountsDTO
+    {
+        $url = sprintf(self::CODES_COUNTS_URL_TEMPLATE, $accountId);
+        $response = $this->get($url, [
+            'query' => $dto->toQueryParams(),
+        ]);
+
+        return CodesCountsDTO::fromItems($response['items'] ?? []);
+    }
+
+    /**
+     * The account SMS breaker: settings, live state and 5-minute buckets. Never cached by the service.
+     *
+     * @throws GuzzleException
+     */
+    public function getSmsBreakerState(string $accountId): SmsBreakerStateDTO
+    {
+        $url = sprintf(self::SMS_BREAKER_URL_TEMPLATE, $accountId);
+
+        return SmsBreakerStateDTO::fromArray($this->get($url));
+    }
+
+    /**
+     * SMS codes go out again at once: clears the cooldown and the counters. Returns the new state.
+     *
+     * @throws VerificationHttpClientException
+     * @throws GuzzleException
+     */
+    public function resetSmsBreaker(string $accountId): SmsBreakerStateDTO
+    {
+        $url = sprintf(self::SMS_BREAKER_RESET_URL_TEMPLATE, $accountId);
+
+        return SmsBreakerStateDTO::fromArray($this->post($url));
+    }
+
+    /**
+     * Replaces the account's own breaker numbers; a null value means "use the platform-wide value".
+     * Returns the new state.
+     *
+     * @throws VerificationHttpClientException
+     * @throws GuzzleException
+     */
+    public function storeSmsBreakerSettings(string $accountId, SmsBreakerOverridesDTO $dto): SmsBreakerStateDTO
+    {
+        $url = sprintf(self::SMS_BREAKER_SETTINGS_URL_TEMPLATE, $accountId);
+
+        return SmsBreakerStateDTO::fromArray($this->put($url, null, [
+            'json' => $dto->toArray(),
+        ]));
     }
 
     private function isTooManyAttemptsAnswer(VerificationHttpClientException $exception): bool

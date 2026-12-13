@@ -11,6 +11,7 @@ use Dotsplatform\Verification\VerificationClient;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 
 /**
@@ -19,13 +20,22 @@ use GuzzleHttp\Psr7\Response;
  */
 class FakeHttpVerificationClient extends VerificationClient
 {
+    /**
+     * Every request sent, as Guzzle's history middleware records it: ['request' => RequestInterface, ...].
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $sentRequests = [];
+
     public function __construct(Response $preparedResponse)
     {
         $this->serviceHost = 'https://verification.test/';
         $this->gatewayToken = 'test-token';
+        $handlerStack = HandlerStack::create(new MockHandler([$preparedResponse]));
+        $handlerStack->push(Middleware::history($this->sentRequests));
         $this->client = new GuzzleClient([
             'base_uri' => $this->serviceHost,
-            'handler' => HandlerStack::create(new MockHandler([$preparedResponse])),
+            'handler' => $handlerStack,
         ]);
     }
 
