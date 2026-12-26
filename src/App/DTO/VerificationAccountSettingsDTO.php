@@ -16,6 +16,8 @@ class VerificationAccountSettingsDTO extends DTO
     protected TelegramGatewayAccountSettingsDTO $telegram_gateway;
     protected FallbackSettingsDTO $telegramFallbackSettings;
     protected ?float $lowBalanceThreshold = null;
+    /** Dialing codes without the plus. Null: not sent, the service keeps its list. Empty: every country. */
+    protected ?array $allowedPhoneCodes = null;
 
     public static function fromArray(array $data): static
     {
@@ -48,5 +50,10 @@ class VerificationAccountSettingsDTO extends DTO
     public function getLowBalanceThreshold(): ?float
     {
         return $this->lowBalanceThreshold;
+    }
+
+    public function getAllowedPhoneCodes(): ?array
+    {
+        return $this->allowedPhoneCodes;
     }
 }

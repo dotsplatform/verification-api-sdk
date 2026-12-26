@@ -18,6 +18,7 @@ use Dotsplatform\Verification\DTO\UserDTO;
 use GuzzleHttp\Exception\ClientException;
 use Dotsplatform\Verification\DTO\StoreAccountDTO;
 use Dotsplatform\Verification\DTO\VerificationAccountSettingsDTO;
+use Dotsplatform\Verification\Exception\PhoneCountryNotAllowedException;
 use Dotsplatform\Verification\Exception\TooManyVerificationAttempts;
 use Dotsplatform\Verification\Exception\VerificationCodeException;
 use Dotsplatform\Verification\Exception\VerificationCodeLockedException;
@@ -54,7 +55,7 @@ class VerificationClient extends HttpClient
             'id' => $dto->getId(),
             'name' => $dto->getName(),
             'lang' => $dto->getLang(),
-            'settings' => $dto->getSettings()->toArray(),
+            'settings' => $this->prepareAccountSettings($dto->getSettings()),
         ];
         try {
             $this->post($url, $body);
@@ -120,6 +121,7 @@ class VerificationClient extends HttpClient
      * @param string $phone
      * @return StartVerificationResponseDTO
      * @throws TooManyVerificationAttempts
+     * @throws PhoneCountryNotAllowedException
      * @throws GuzzleException
      */
     public function startVerification(
@@ -133,6 +135,12 @@ class VerificationClient extends HttpClient
         try {
             $response = $this->post($url, $body);
         } catch (VerificationHttpClientException $e) {
+            if ($this->isCountryNotAllowedAnswer($e)) {
+                throw new PhoneCountryNotAllowedException(
+                    $e->getMessage(),
+                    self::TOO_MANY_ATTEMPTS_STATUS_CODE,
+                );
+            }
             if ($this->isTooManyAttemptsAnswer($e)) {
                 throw new TooManyVerificationAttempts(
                     $e->getMessage(),
@@ -241,6 +249,22 @@ class VerificationClient extends HttpClient
         return SmsBreakerStateDTO::fromArray($this->put($url, null, [
             'json' => $dto->toArray(),
         ]));
+    }
+
+    private function prepareAccountSettings(VerificationAccountSettingsDTO $settings): array
+    {
+        $data = $settings->toArray();
+        // A form request drops an empty array, which the service would read as "keep the current list"
+        if ($settings->getAllowedPhoneCodes() === []) {
+            $data['allowedPhoneCodes'] = '';
+        }
+
+        return $data;
+    }
+
+    private function isCountryNotAllowedAnswer(VerificationHttpClientException $exception): bool
+    {
+        return $exception->getResponseErrorCode() === PhoneCountryNotAllowedException::ERROR_CODE;
     }
 
     private function isTooManyAttemptsAnswer(VerificationHttpClientException $exception): bool
